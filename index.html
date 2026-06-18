@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Campus Event Manager</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --secondary: #1e40af;
+            --background: #f8fafc;
+            --surface: #ffffff;
+            --text: #1e293b;
+            --accent: #16a34a;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background: var(--background); color: var(--text); padding: 20px; }
+        header { max-width: 1100px; margin: 0 auto 30px auto; display: flex; justify-content: space-between; align-items: center; background: var(--surface); padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        h1 { color: var(--primary); font-size: 24px; }
+        
+        .search-container { display: flex; gap: 10px; }
+        input, select { padding: 10px 16px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; outline: none; }
+        input:focus { border-color: var(--primary); }
+
+        .main-layout { max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: 2fr 1fr; gap: 30px; }
+        @media (max-width: 768px) { .main-layout { grid-template-columns: 1fr; } }
+
+        .section-title { font-size: 18px; margin-bottom: 15px; color: #475569; display: flex; align-items: center; justify-content: space-between; }
+        
+        .events-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+        .event-card { background: var(--surface); padding: 20px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border-left: 5px solid var(--primary); transition: transform 0.2s; }
+        .event-card:hover { transform: translateY(-2px); }
+        .event-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+        .event-tag { background: #dbeafe; color: var(--primary); padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+        .event-time { font-size: 13px; color: #64748b; margin-bottom: 12px; }
+        
+        .btn { padding: 8px 16px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; transition: background 0.2s; font-size: 14px; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--secondary); }
+        .btn-registered { background: #e2e8f0; color: #64748b; cursor: not-allowed; }
+        .btn-danger { background: #ef4444; color: white; padding: 4px 8px; font-size: 12px; }
+        
+        .dashboard { background: var(--surface); padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); height: fit-content; }
+        .reg-list { list-style: none; }
+        .reg-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #e2e8f0; }
+        .reg-item:last-child { border-bottom: none; }
+        .empty-state { color: #94a3b8; font-size: 14px; text-align: center; padding: 20px 0; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Campus Events Portal</h1>
+        <div class="search-container">
+            <input type="text" id="searchInput" placeholder="Search events..." onkeyup="filterEvents()">
+            <select id="categoryFilter" onchange="filterEvents()">
+                <option value="All">All Categories</option>
+                <option value="Technical">Technical</option>
+                <option value="Cultural">Cultural</option>
+                <option value="Sports">Sports</option>
+            </select>
+        </div>
+    </header>
+
+    <div class="main-layout">
+        <!-- Left: Events List -->
+        <main>
+            <h2 class="section-title">Upcoming Events</h2>
+            <div class="events-grid" id="eventsContainer"></div>
+        </main>
+
+        <!-- Right: Dashboard / Registration Panel -->
+        <aside class="dashboard">
+            <h2 class="section-title">My Registrations <span id="regCount" class="event-tag" style="background:var(--accent); color:white;">0</span></h2>
+            <ul class="reg-list" id="registrationsContainer">
+                <li class="empty-state">You haven't registered for any events yet.</li>
+            </ul>
+        </aside>
+    </div>
+
+    <script>
+        // Sample Event Data
+        const events = [
+            { id: 1, title: "National Level Hackathon 2026", category: "Technical", date: "June 25, 2026", time: "09:00 AM", venue: "Main Tech Lab" },
+            { id: 2, title: "Inter-College Cricket Tournament", category: "Sports", date: "June 28, 2026", time: "08:00 AM", venue: "College Ground" },
+            { id: 3, title: "Symphony: Cultural Night & Dance", category: "Cultural", date: "July 02, 2026", time: "05:30 PM", venue: "Auditorium" },
+            { id: 4, title: "AI & Robotics Guest Lecture", category: "Technical", date: "July 05, 2026", time: "11:00 AM", venue: "Seminar Hall 2" }
+        ];
+
+        // Track registered event IDs (Using LocalStorage to persist data on refresh)
+        let registeredIDs = JSON.parse(localStorage.getItem('registeredEvents')) || [];
+
+        // Render Events UI
+        function displayEvents(eventsToRender) {
+            const container = document.getElementById('eventsContainer');
+            container.innerHTML = '';
+
+            eventsToRender.forEach(event => {
+                const isRegistered = registeredIDs.includes(event.id);
+                const buttonHTML = isRegistered 
+                    ? `<button class="btn btn-registered" disabled>Registered</button>`
+                    : `<button class="btn btn-primary" onclick="registerEvent(${event.id})">Register Now</button>`;
+
+                container.innerHTML += `
+                    <div class="event-card">
+                        <div class="event-header">
+                            <h3>${event.title}</h3>
+                            <span class="event-tag">${event.category}</span>
+                        </div>
+                        <div class="event-time">📅 ${event.date} | ⏰ ${event.time} | 📍 ${event.venue}</div>
+                        ${buttonHTML}
+                    </div>
+                `;
+            });
+        }
+
+        // Filter and Search System
+        function filterEvents() {
+            const searchVal = document.getElementById('searchInput').value.toLowerCase();
+            const categoryVal = document.getElementById('categoryFilter').value;
+
+            const filtered = events.filter(event => {
+                const matchesSearch = event.title.toLowerCase().includes(searchVal);
+                const matchesCategory = categoryVal === "All" || event.category === categoryVal;
+                return matchesSearch && matchesCategory;
+            });
+
+            displayEvents(filtered);
+        }
+
+        // Registration Logic
+        function registerEvent(id) {
+            if (!registeredIDs.includes(id)) {
+                registeredIDs.push(id);
+                updateStorageAndUI();
+            }
+        }
+
+        // Cancel Registration Logic
+        function cancelRegistration(id) {
+            registeredIDs = registeredIDs.filter(item => item !== id);
+            updateStorageAndUI();
+        }
+
+        // Keep Dashboard and Storage Updated
+        function updateStorageAndUI() {
+            localStorage.setItem('registeredEvents', JSON.stringify(registeredIDs));
+            displayEvents(events);
+            renderDashboard();
+        }
+
+        // Render Registered Items Sidebar
+        function renderDashboard() {
+            const container = document.getElementById('registrationsContainer');
+            const countBadge = document.getElementById('regCount');
+            countBadge.innerText = registeredIDs.length;
+
+            if (registeredIDs.length === 0) {
+                container.innerHTML = `<li class="empty-state">You haven't registered for any events yet.</li>`;
+                return;
+            }
+
+            container.innerHTML = '';
+            registeredIDs.forEach(id => {
+                const event = events.find(e => e.id === id);
+                if (event) {
+                    container.innerHTML += `
+                        <li class="reg-item">
+                            <div>
+                                <strong style="font-size:14px;">${event.title}</strong>
+                                <div style="font-size:12px; color:#64748b;">${event.date}</div>
+                            </div>
+                            <button class="btn btn-danger" onclick="cancelRegistration(${event.id})">Cancel</button>
+                        </li>
+                    `;
+                }
+            });
+        }
+
+        // App Initialization
+        displayEvents(events);
+        renderDashboard();
+    </script>
+</body>
+</html>
